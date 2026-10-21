@@ -6,7 +6,7 @@ Logo created by rubice!
 </p>
 Where's My Editor? is a level editor for the mobile game, Where's My Water? and all it's spinoffs.
 
-NOTE: If you came here to read a .waltex image, then go to [wmwpy](https://github.com/wmw-modding/wmwpy/blob/main/src/wmwpy/utils/waltex.py). `waltex.py` has moved there.
+NOTE: If you came here to read a `.waltex` image, then go to [wmwpy](https://github.com/wmw-modding/wmwpy/blob/main/src/wmwpy/utils/waltex.py). `waltex.py` has moved there.
 
 # Get started
 To get started
@@ -50,13 +50,13 @@ If you're going to be editing wme, you should also edit wmwpy, as wmwpy handles 
 git clone https://github.com/wmw-modding/wheres-my-editor.git
 ```
 
-4. Clone wmwpy into `wmwpy`
+3. Clone wmwpy into `wmwpy`
 
 ```sh
 git clone https://github.com/wmw-modding/wmwpy.git
 ```
 
-5. Create wme virtual environment
+4. Create wme virtual environment
 
 A virtual environment is a very good thing to use, because it allows you to keep an instance of all the installed modules without overriding your main installation.
 
@@ -66,13 +66,13 @@ python -m venv .venv
 ./.venv/Scripts/activate
 ```
 
-6. Install dependencies
+5. Install dependencies
 
 ```sh
 pip install -r requirements.txt
 ```
 
-7. Add local clone of wmwpy
+6. Add local clone of wmwpy
 
 ```sh
 pip install -e ../wmwpy
@@ -80,7 +80,7 @@ pip install -e ../wmwpy
 
 The `-e` argument is used to tell pip that you want wmwpy to be editable, aka, if you edit wmwpy from your clone, it will be updated in wme.
 
-8. Run wme
+7. Run wme
 
 Now you can run wme
 
