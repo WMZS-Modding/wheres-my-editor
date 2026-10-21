@@ -122,7 +122,7 @@ import wmwpy
 from scrollframe import ScrollFrame
 import popups
 
-from icicle import Icicle
+import sprite_position
 
 logging.info(f'wme version: {__version__}')
 logging.info(f'wmwpy version: {wmwpy.__version__}')
@@ -876,19 +876,19 @@ class WME(tk.Tk):
                         if not '/Water/' in filename:
                             print("Execute WMW")
                             if 'icicle_corner_left' in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_corner_left(sprite, filename, sprite.image, sprite_pos, sprite_size, 'icicle_corner_glow', False)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_corner_left(sprite, filename, sprite.image, sprite_pos, sprite_size, 'icicle_corner_glow', False)
                                 print(f"icicle_corner_left: {sprite_image} & {list(sprite_pos)}")
                             elif 'icicle_corner' in obj_filename.lower() and 'left' not in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_corner(sprite, filename, sprite.image, sprite_pos, sprite_size, 'icicle_corner_glow', False)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_corner(sprite, filename, sprite.image, sprite_pos, sprite_size, 'icicle_corner_glow', False)
                                 print(f"icicle_corner: {sprite_image} & {list(sprite_pos)}")
                             elif 'icicle_large' in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_large(sprite, filename, sprite.image, sprite_pos, 'icicle_large_glow', False)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_large(sprite, filename, sprite.image, sprite_pos, 'icicle_large_glow', False)
                                 print(f"icicle_large: {sprite_image} & {list(sprite_pos)}")
                             elif 'icicle_medium' in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_medium(sprite, filename, sprite.image, sprite_pos, 'icicle_medium_glow', False)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_medium(sprite, filename, sprite.image, sprite_pos, 'icicle_medium_glow', False)
                                 print(f"icicle_medium: {sprite_image} & {list(sprite_pos)}")
                             elif 'icicle_small' in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_small(sprite, filename, sprite.image, sprite_pos, 'icicle_small_glow', False)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_small(sprite, filename, sprite.image, sprite_pos, 'icicle_small_glow', False)
                                 print(f"icicle_small: {sprite_image} & {list(sprite_pos)}")
                             else:
                                 sprite_image = sprite.image.rotate(180, resample = Image.BILINEAR)
@@ -896,19 +896,19 @@ class WME(tk.Tk):
                         elif '/Water/' in filename:
                             print("Execute WMW2")
                             if icicle_corner_left in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_corner_left(sprite, filename, sprite.image, sprite_pos, sprite_size, icicle_corner_glow, True)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_corner_left(sprite, filename, sprite.image, sprite_pos, sprite_size, icicle_corner_glow, True)
                                 print(f"icicle_corner_left: {sprite_image} & {list(sprite_pos)}")
                             elif icicle_corner in obj_filename.lower() and 'left' not in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_corner(sprite, filename, sprite.image, sprite_pos, sprite_size, icicle_corner_glow, True)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_corner(sprite, filename, sprite.image, sprite_pos, sprite_size, icicle_corner_glow, True)
                                 print(f"icicle_corner: {sprite_image} & {list(sprite_pos)}")
                             elif icicle_large in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_large(sprite, filename, sprite.image, sprite_pos, icicle_large_glow, True)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_large(sprite, filename, sprite.image, sprite_pos, icicle_large_glow, True)
                                 print(f"icicle_large: {sprite_image} & {list(sprite_pos)}")
                             elif icicle_medium in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_medium(sprite, filename, sprite.image, sprite_pos, icicle_medium_glow, True)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_medium(sprite, filename, sprite.image, sprite_pos, icicle_medium_glow, True)
                                 print(f"icicle_medium: {sprite_image} & {list(sprite_pos)}")
                             elif icicle_small in obj_filename.lower():
-                                sprite_image, sprite_pos = Icicle.icicle_small(sprite, filename, sprite.image, sprite_pos, icicle_small_glow, True)
+                                sprite_image, sprite_pos = sprite_position.Icicle.icicle_small(sprite, filename, sprite.image, sprite_pos, icicle_small_glow, True)
                                 print(f"icicle_small: {sprite_image} & {list(sprite_pos)}")
                             else:
                                 sprite_image = sprite.image.rotate(180, resample = Image.BILINEAR)
