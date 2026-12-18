@@ -192,7 +192,7 @@ class WME(tk.Tk):
                 'game': {
                     'gamepath': '',
                     'assets': '/assets',
-                    'game': 'wmw',
+                    'game': 'WMW',
                     'default_level': {
                         'xml': '',
                         'image': ''
@@ -210,6 +210,9 @@ class WME(tk.Tk):
                     'particleTrajectory': True,
                     'vacuum': True,
                     'parent': True
+                },
+                'tools': {
+                    'multiObjectSelector': False
                 }
             }
         )
@@ -256,6 +259,9 @@ class WME(tk.Tk):
         self.active = True
 
         self.selectedObject: wmwpy.classes.Object | None = None
+        self.multiSelectedObjects: list[int] = []
+        self._multiDragStart: numpy.ndarray | None = None
+        self._multiDragPositions: dict[int, tuple[wmwpy.classes.Object, numpy.ndarray]] = {}
         self.selectedPart: dict[typing.Literal['type', 'id', 'property'], str | None] = {'type': None, 'id': None, 'property': None}
         self.dragInfo: dict[typing.Literal['offset'], tuple[float, float]] = {'offset': (0, 0)}
         self.level : wmwpy.classes.Level = None
@@ -685,16 +691,16 @@ class WME(tk.Tk):
         # for obj in self.level.objects:
         #     obj_id = f'object-{obj.id}'
         #     last_tag = raise_tag(last_tag, f'object&&{obj_id}')
-        # 
+        #
         # last_tag = raise_tag(last_tag, 'background')
         # last_tag = raise_tag(last_tag, 'foreground')
-        # 
+        #
         # for visualization_tag in self.settings.get('view', {}):
         #     logging.debug(f'visualization tag: {visualization_tag}')
         #     last_tag = raise_tag(last_tag, visualization_tag)
-        # 
+        #
         # raise_tag('pathLine', 'pathPoint')
-        # 
+        #
         # if len(self.level_canvas.find_withtag('selection')) > 0:
         #     last_tag = raise_tag('object', 'selection')
 
@@ -754,6 +760,45 @@ class WME(tk.Tk):
         else:
             return (pos * numpy.array([multiplier, -multiplier])) * self.level.scale
 
+    def _getMaxAlpha(self, obj : wmwpy.classes.Object) -> float | None:
+        properties = obj.properties if obj.properties else {}
+        default_properties = obj.defaultProperties if obj.defaultProperties else {}
+        if 'MaxAlpha' not in properties and 'MaxAlpha' not in default_properties:
+            return None
+        try:
+            return float(properties.get('MaxAlpha', default_properties.get('MaxAlpha', 1)))
+        except (TypeError, ValueError):
+            return None
+
+    def _scaleImageAlpha(self, image : Image.Image, factor : float) -> Image.Image:
+        if image is None:
+            return None
+        image = image.copy()
+        if image.mode != 'RGBA':
+            image = image.convert('RGBA')
+        alpha = image.getchannel('A')
+        alpha = alpha.point(lambda a: int(a * factor))
+        image.putalpha(alpha)
+        return image
+
+    def _getObjectPartPhotoImage(self, obj : wmwpy.classes.Object, part : str):
+        max_alpha = self._getMaxAlpha(obj)
+        if max_alpha is None or max_alpha >= 1:
+            return getattr(obj, f'{part}_PhotoImage')
+
+        factor = max(0.0, min(1.0, max_alpha))
+        cache = getattr(obj, '_maxalpha_photoimages', None)
+        if cache is None:
+            cache = {}
+            obj._maxalpha_photoimages = cache
+
+        key = (part, factor)
+        if key not in cache:
+            image = getattr(obj, part)
+            image = self._scaleImageAlpha(image, factor)
+            cache[key] = ImageTk.PhotoImage(image)
+        return cache[key]
+
     def updateObject(self, obj : wmwpy.classes.Object | None):
         if obj == None:
             self.updateSelectionRectangle()
@@ -796,21 +841,24 @@ class WME(tk.Tk):
         self.level_canvas.delete(f'path&&{id}')
         self.level_canvas.delete(f'child_sprite&&{id}')
 
+        background_image = self._getObjectPartPhotoImage(obj, 'background')
+        foreground_image = self._getObjectPartPhotoImage(obj, 'foreground')
+
         if len(items) > 0:
             if background:
                 self.level_canvas.coords(background, canvas_pos[0], canvas_pos[1])
-                self.level_canvas.itemconfig(background, image = obj.background_PhotoImage)
+                self.level_canvas.itemconfig(background, image = background_image)
 
             if foreground:
                 self.level_canvas.coords(foreground, canvas_pos[0], canvas_pos[1])
-                self.level_canvas.itemconfig(foreground, image = obj.foreground_PhotoImage)
+                self.level_canvas.itemconfig(foreground, image = foreground_image)
         else:
             if len(obj._background) > 0:
-                self.level_canvas.create_image(canvas_pos[0], canvas_pos[1], anchor = 'c', image = obj.background_PhotoImage, tags = ('object', 'background', id))
+                self.level_canvas.create_image(canvas_pos[0], canvas_pos[1], anchor = 'c', image = background_image, tags = ('object', 'background', id))
 
             if len(obj._foreground) > 0:
                 try:
-                    self.level_canvas.create_image(canvas_pos[0], canvas_pos[1], anchor = 'c', image = obj.foreground_PhotoImage, tags = ('object', 'foreground', id))
+                    self.level_canvas.create_image(canvas_pos[0], canvas_pos[1], anchor = 'c', image = foreground_image, tags = ('object', 'foreground', id))
                 except Exception as e:
                     logging.warning(f'Failed to create foreground image for {obj.name}: {e}')
                     pass
@@ -1005,8 +1053,137 @@ class WME(tk.Tk):
             self.updateSelectionRectangle()
             self.updateLevelScroll()
 
-        # self._updateParticleTrajectories(obj)
-        # self._updateVacuum()
+        self._updateParticleTrajectories(obj)
+        self._updateVacuum()
+        self._updateFireRays()
+        self._updatePlantLengths()
+
+    def _updateFireRays(self):
+        fireray_enabled = self.settings.get('view.path', True)
+        self.level_canvas.delete('fireRay')
+        if fireray_enabled:
+            for obj in self.level.objects:
+                properties = dict(obj.properties) if obj.properties else {}
+                if hasattr(obj, 'defaultProperties') and obj.defaultProperties:
+                    for prop_name, prop_value in obj.defaultProperties.items():
+                        if prop_name not in properties:
+                            properties[prop_name] = prop_value
+
+                if str(properties.get('Type', '')).lower() != 'fireray':
+                    continue
+
+                obj_id = f'object-{str(obj.id)}'
+                self._drawFireRay(obj, properties, obj_id)
+
+    def _drawFireRay(self, obj, properties, id):
+        try:
+            ray_angle = float(properties.get('RayAngle', 0)) + float(properties.get('Angle', 0))
+            ray_length = float(properties.get('RayMaxLength', 0)) - 3
+            if ray_length <= 0:
+                return
+
+            size_parts = str(properties.get('RaySize', '0 0')).split()
+            ray_width = abs(float(size_parts[0])) if len(size_parts) >= 1 else 0.0
+
+            offset_parts = str(properties.get('RayStartOffset', '0 0')).split()
+            offset_x = float(offset_parts[0]) - 3 if len(offset_parts) >= 1 else 0.0
+            offset_y = float(offset_parts[1]) - 1 if len(offset_parts) >= 2 else 0.0
+
+            angle_rad = numpy.radians(ray_angle)
+            direction = numpy.array([numpy.cos(angle_rad), numpy.sin(angle_rad)])
+            normal = numpy.array([-numpy.sin(angle_rad), numpy.cos(angle_rad)])
+
+            offset_vec = numpy.array([offset_x, offset_y])
+            rotated_offset = numpy.array([
+                offset_vec[0] * numpy.cos(angle_rad) - offset_vec[1] * numpy.sin(angle_rad),
+                offset_vec[0] * numpy.sin(angle_rad) + offset_vec[1] * numpy.cos(angle_rad),
+            ])
+
+            obj_offset = numpy.array(obj.offset) if obj.offset is not None else numpy.array([0, 0])
+            base_pos = numpy.array(obj.pos, dtype = float) - obj_offset
+            start = base_pos + rotated_offset
+            end = start + ray_length * direction
+
+            half_width = ray_width / 2
+            corners_world = [
+                start + half_width * normal,
+                end + half_width * normal,
+                end - half_width * normal,
+                start - half_width * normal,
+            ]
+
+            points = []
+            for corner in corners_world:
+                canvas = self.toLevelCanvasCoord(corner)
+                points.extend([canvas[0], canvas[1]])
+
+            self.level_canvas.create_polygon(points, fill = 'red', outline = 'darkred', width = 2, stipple = 'gray50', tags = ('passthrough', 'part', 'fireRay', f'fireRay&&{id}'))
+        except Exception as e:
+            logging.debug(f'Error drawing fire ray for {obj.name}: {e}')
+
+    def _updatePlantLengths(self):
+        plant_enabled = self.settings.get('view.path', True)
+        self.level_canvas.delete('plantLength')
+        if not plant_enabled:
+            return
+        for obj in self.level.objects:
+            properties = dict(obj.properties) if obj.properties else {}
+            if hasattr(obj, 'defaultProperties') and obj.defaultProperties:
+                for prop_name, prop_value in obj.defaultProperties.items():
+                    if prop_name not in properties:
+                        properties[prop_name] = prop_value
+
+            if str(properties.get('Type', '')).lower() != 'plant':
+                continue
+
+            try:
+                start_length = float(properties.get('StartLength', 0)) * 2
+                max_length = float(properties.get('MaxLength', 0)) * 2
+            except (TypeError, ValueError):
+                continue
+
+            if max_length < start_length:
+                continue
+
+            obj_id = f'object-{str(obj.id)}'
+            self._drawPlantLength(obj, start_length, 'green', obj_id)
+            self._drawPlantLength(obj, max_length, 'blue', obj_id)
+
+    def _drawPlantLength(self, obj, length, color, id):
+        try:
+            if length <= 0:
+                return
+
+            size = numpy.array(obj.size, dtype = float)
+            half_width = size[0] / 2
+            base_offset_y = -size[1] / 2
+
+            angle = float(obj.properties.get('Angle', 0)) if obj.properties else 0.0
+            angle_rad = numpy.radians(angle)
+            cos_a = numpy.cos(angle_rad)
+            sin_a = numpy.sin(angle_rad)
+
+            local_corners = [
+                (-half_width, base_offset_y),
+                (half_width, base_offset_y),
+                (half_width, base_offset_y + length),
+                (-half_width, base_offset_y + length),
+            ]
+
+            corners_world = []
+            for local in local_corners:
+                rotated_x = local[0] * cos_a - local[1] * sin_a
+                rotated_y = local[0] * sin_a + local[1] * cos_a
+                corners_world.append((obj.pos[0] + rotated_x, obj.pos[1] + rotated_y))
+
+            points = []
+            for corner in corners_world:
+                canvas = self.toLevelCanvasCoord(corner)
+                points.extend([canvas[0], canvas[1]])
+
+            self.level_canvas.create_polygon(points, fill = '', outline = color, width = 2, tags = ('passthrough', 'part', 'plantLength', f'plantLength&&{id}'))
+        except Exception as e:
+            logging.debug(f'Error drawing plant length for {obj.name}: {e}')
 
     def _updateParticleTrajectories(self, specific_obj=None):
         trajectory_enabled = self.settings.get('view.particleTrajectory', False)
@@ -1076,7 +1253,7 @@ class WME(tk.Tk):
             total_angle = spout_angle + expulsion_angle
 
             fluid_type = properties.get('FluidType', 'water').lower()
-            trajectory_color = self._getFluidTypeColor(fluid_type)
+            trajectory_color = self._getFluidTypeColor(fluid_type, obj)
 
             offset_variation = float(properties.get('OffsetVariation', 0))
             angle_variation = float(properties.get('ExpulsionAngleVariation', 0))
@@ -1178,7 +1355,7 @@ class WME(tk.Tk):
                     canvas_x = x_values * multiplier
                     canvas_y = y_values * -multiplier
 
-                    valid_mask = (numpy.abs(canvas_x) <= 2000) & (numpy.abs(canvas_y) <= 2000)
+                    valid_mask = (numpy.abs(canvas_x) <= 2000)
                     valid_indices = numpy.where(valid_mask)[0]
 
                     if len(valid_indices) > 1:
@@ -1204,7 +1381,7 @@ class WME(tk.Tk):
                 canvas_x = x_values * multiplier
                 canvas_y = y_values * -multiplier
 
-                valid_mask = (numpy.abs(canvas_x) <= 2000) & (numpy.abs(canvas_y) <= 2000)
+                valid_mask = (numpy.abs(canvas_x) <= 2000)
                 valid_indices = numpy.where(valid_mask)[0]
 
                 if len(valid_indices) > 1:
@@ -1298,15 +1475,32 @@ class WME(tk.Tk):
         except:
             pass
 
-    def _getFluidTypeColor(self, fluid_type):
+    def _getFluidTypeColor(self, fluid_type, obj):
+        black_ooze_color = ''
+        properties = dict(obj.properties) if obj.properties else {}
+        if properties.get('FluidTemperature', obj.defaultProperties.get('FluidTemperature', '')) == 'normal':
+            black_ooze_color = '#320032'
+        elif properties.get('FluidTemperature', obj.defaultProperties.get('FluidTemperature', '')) == 'cold':
+            black_ooze_color = '#4377FF'
+        elif properties.get('FluidTemperature', obj.defaultProperties.get('FluidTemperature', '')) == 'hot':
+            black_ooze_color = '#FF6600'
+        else:
+            black_ooze_color = '#320032'
         fluid_colors = {
             'water': '#0066CC',
-            'contaminatedwater': "#8B1385",
-            'lava': "#26E200",
+            'contaminatedwater': '#8B1385',
+            'toxicwater': '#8B1385',
+            'lava': '#26E200',
             'steam': '#E0E0E0',
-            'mud': '#654321', 
+            'cloud': '#FFFFFF',
+            'cloudwater': '#007788',
+            'mud': '#654321',
             'drymud': '#8B7355',
-            'wetmud': '#5C4033'
+            'wetmud': '#5C4033',
+            'oil': '#362411',
+            'burningoil': '#FF4400',
+            'acidwater': '#FF0000',
+            'blackooze': black_ooze_color
         }
         return fluid_colors.get(fluid_type, '#000000')
 
@@ -1351,7 +1545,7 @@ class WME(tk.Tk):
             if angle_variation > 0:
                 self._drawDrainAngleVariation(obj, canvas_pos, angle_variation, obj_angle, id)
 
-            if vacuum_min_angle != 0 or vacuum_max_angle != 0 or vacuum_max_d > 0:
+            if vacuum_max_d > 0:
                 self._drawVacuumWindField(obj, canvas_pos, vacuum_min_angle, vacuum_max_angle, vacuum_max_d, obj_angle, id, vacuum_center_offset_A, vacuum_center_offset_B, vacuum_base_angle)
 
             if vacuum_force > 0 or vacuum_max_force > 0:
@@ -1749,13 +1943,117 @@ class WME(tk.Tk):
         if self.level == None:
             return
 
-        self.selectObjectAt(event)
+        if self.settings.get('tools.multiObjectSelector', False):
+            self._onMultiSelectClick(event)
+        else:
+            self.selectObjectAt(event)
 
     def onLevelMove(self, event: tk.Event):
+        if self.settings.get('tools.multiObjectSelector', False):
+            self._onMultiDrag(event)
+            return
         if self.selectedPart['type'] != None:
             self.dragPart(event)
         elif self.selectedObject:
             self.dragObject(self.selectedObject, event)
+
+    def _getObjectAtCanvasPos(self, x : float, y : float, halo : float = 5):
+        objects = self.level_canvas.find_overlapping(x - halo, y - halo, x + halo, y + halo)
+        for id in reversed(objects):
+            tags = self.level_canvas.gettags(id)
+            if len(tags) == 0 or tags[0] in ['selection', 'level']:
+                continue
+
+            obj_tag = -1
+            if not tags[obj_tag].startswith('object-'):
+                obj_tag = -2
+            if not tags[obj_tag].startswith('object-'):
+                continue
+
+            obj = self.level.getObjectById(tags[obj_tag][7::])
+            if obj == None:
+                continue
+
+            if tags[0] == 'passthrough':
+                continue
+            if tags[0] in ['object', 'part']:
+                return obj
+        return None
+
+    def _onMultiSelectClick(self, event : tk.Event):
+        x = self.level_canvas.canvasx(event.x)
+        y = self.level_canvas.canvasy(event.y)
+        obj = self._getObjectAtCanvasPos(x, y)
+
+        if obj == None:
+            self.multiSelectedObjects = []
+            self._multiDragStart = None
+            self._multiDragPositions = {}
+            self._updateMultiSelectionRectangles()
+            return
+
+        system = platform.system()
+        if system == 'Darwin':
+            ctrl = bool(event.state & 0x8)
+        elif system == 'Windows':
+            ctrl = bool(event.state & 0x4)
+        else:
+            ctrl = bool(event.state & 0x40)
+
+        if ctrl:
+            if obj.id in self.multiSelectedObjects:
+                self.multiSelectedObjects.remove(obj.id)
+        elif obj.id not in self.multiSelectedObjects:
+            self.multiSelectedObjects.append(obj.id)
+
+        self._multiDragStart = numpy.array((x, y), dtype = float)
+        self._multiDragPositions = {}
+        for level_obj in self.level.objects:
+            if level_obj.id in self.multiSelectedObjects:
+                self._multiDragPositions[level_obj.id] = (level_obj, numpy.array(level_obj.pos, dtype = float))
+
+        self._updateMultiSelectionRectangles()
+
+    def _onMultiDrag(self, event: tk.Event):
+        if self._multiDragStart is None or len(self._multiDragPositions) == 0:
+            return
+
+        current = numpy.array((self.level_canvas.canvasx(event.x), self.level_canvas.canvasy(event.y)), dtype = float)
+        delta_canvas = current - self._multiDragStart
+        delta_world = delta_canvas / self.level.scale / numpy.array([self.OBJECT_MULTIPLIER, -self.OBJECT_MULTIPLIER])
+
+        for obj, start_pos in self._multiDragPositions.values():
+            obj.pos = tuple(start_pos + delta_world)
+            self.updateObject(obj)
+
+        self._updateMultiSelectionRectangles()
+        self._updateParticleTrajectories()
+        self._updateVacuum()
+        self._updateParentConnections()
+
+    def _updateMultiSelectionRectangles(self):
+        self.level_canvas.delete('multiSelection')
+        if not self.settings.get('tools.multiObjectSelector', False):
+            return
+
+        if not hasattr(self, '_multiSelectionImages'):
+            self._multiSelectionImages = []
+        self._multiSelectionImages = []
+
+        for level_obj in self.level.objects:
+            if level_obj.id not in self.multiSelectedObjects:
+                continue
+
+            size = numpy.maximum(numpy.array(level_obj.size), [1, 1])
+            selection_image = Image.new('RGBA', tuple(size * level_obj.scale), 'black')
+            selection_image_draw = ImageDraw.Draw(selection_image)
+            selection_image_draw.rectangle((0, 0) + tuple(numpy.array(selection_image.size) - (self.SELECTION_BORDER_WIDTH - 1)), fill = '#0000', outline = 'black', width = self.SELECTION_BORDER_WIDTH)
+            selection_image = level_obj.rotateImage(selection_image)
+            selection_photoimage = ImageTk.PhotoImage(selection_image)
+            self._multiSelectionImages.append(selection_photoimage)
+
+            pos = self.getObjectPosition(numpy.array(level_obj.pos), level_obj.offset)
+            self.level_canvas.create_image(*pos, image = selection_photoimage, tags = ('passthrough', 'multiSelection'))
 
     def createLevelContextMenu(self):
         self.levelContextMenu = tk.Menu(self.level_canvas, tearoff = 0)
@@ -1847,8 +2145,10 @@ class WME(tk.Tk):
                 return
 
             amount = numpy.array(amount)
+            old_pos = obj.pos
             pos = tuple(obj.pos + amount)
             obj.pos = pos
+            self._applyGroupDelta(obj, old_pos)
             self.updateObject(obj)
             self._updateParentConnections()
 
@@ -1957,7 +2257,7 @@ class WME(tk.Tk):
             new_path = filedialog.askopenfilename(
                 defaultextension = '.hs',
                 filetypes = (
-                    ('WMW Object', '*.hs'),
+                    (str(self.settings.get('game.game')) + ' Object', '*.hs'),
                     ('Any', '*.*')
                 ),
                 initialdir = wmwpy.utils.path.joinPath(
@@ -1992,7 +2292,7 @@ class WME(tk.Tk):
         filename = filedialog.askopenfilename(
             defaultextension = '.hs',
             filetypes = (
-                ('WMW Object', '*.hs'),
+                (str(self.settings.get('game.game')) + ' Object', '*.hs'),
                 ('Any', '*.*')
             ),
             initialdir = wmwpy.utils.path.joinPath(
@@ -2245,7 +2545,9 @@ class WME(tk.Tk):
 
             pos[column] = newPos
 
+            old_pos = obj.pos
             obj.pos = tuple(pos)
+            self._applyGroupDelta(obj, old_pos)
 
             self.updateObject(obj)
             self._updateParentConnections()
@@ -2274,7 +2576,7 @@ class WME(tk.Tk):
             self.objectProperties['Filename'] = addProperty('Filename', obj.filename, 'text', label_editable = False, show_button = True, row = 3, update_on_entry_edit = False, entry_callback = lambda name, object = obj: self.changeObjectFilename(object, f':game:{name}'), button_callback = lambda vars, object = obj: self.changeObjectFilename(object, None), button_image = self.getAsset('folder_icon'))
             sizes.append(self.objectProperties['Filename']['size'])
 
-            row = 4
+            row = 3
 
         for property in obj.properties:
             if property not in ['Angle', 'Filename']:
@@ -2592,10 +2894,64 @@ class WME(tk.Tk):
 
         self.updateLevel()
 
+    GROUP_OBJECT_KEYS = ('fire_wall', 'portal', 'shower_portal')
+
+    def _getObjectGroupKey(self, obj : wmwpy.classes.Object) -> str | None:
+        def candidate_str(value) -> str:
+            if value is None:
+                return ''
+            if hasattr(value, 'path'):
+                return str(value.path)
+            if hasattr(value, 'name') and not isinstance(value, str):
+                return str(value.name)
+            return str(value)
+
+        candidates = [
+            candidate_str(getattr(obj, 'filename', '')),
+        ]
+        if obj.properties:
+            candidates.append(candidate_str(obj.properties.get('Filename', '')))
+        candidates.append(candidate_str(getattr(obj, 'name', '')))
+
+        for candidate in candidates:
+            stem = str(candidate or '').replace('\\', '/')
+            if stem.startswith(':game:'):
+                stem = stem[6:]
+            stem = stem.rsplit('/', 1)[-1].lower()
+            if stem.endswith('.hs'):
+                stem = stem[:-3]
+            if stem.startswith('portal_'):
+                stem = 'portal'
+            if stem in self.GROUP_OBJECT_KEYS:
+                return stem
+        return None
+
+    def _getObjectGroup(self, obj : wmwpy.classes.Object) -> list:
+        if self._getObjectGroupKey(obj) is None:
+            return [obj]
+        group = [o for o in self.level.objects if self._getObjectGroupKey(o) is not None]
+        return group
+
+    def _applyGroupDelta(self, obj : wmwpy.classes.Object, old_pos):
+        try:
+            delta = numpy.array(obj.pos, dtype = float) - numpy.array(old_pos, dtype = float)
+            if not numpy.any(delta):
+                return
+            group = self._getObjectGroup(obj)
+            for other in group:
+                if other is obj:
+                    continue
+                other.pos = tuple(numpy.array(other.pos, dtype = float) + delta)
+                self.updateObject(other)
+        except Exception as e:
+            logging.exception(f'Error moving object group: {e}')
+
     def dragObject(self, obj : wmwpy.classes.Object, event = None):
         logging.debug(f"offset: {self.dragInfo['offset']}")
 
+        old_pos = obj.pos
         obj.pos = self.windowPosToWMWPos(numpy.array((event.x, event.y)) + self.dragInfo['offset'])
+        self._applyGroupDelta(obj, old_pos)
 
         self.updateObject(obj)
         self._updateParticleTrajectories()
@@ -2635,7 +2991,8 @@ class WME(tk.Tk):
         logging.debug('object')
 
         self.updateObject(obj)
-        self.updateProperties()
+        if not self.settings.get('tools.multiObjectSelector', False):
+            self.updateProperties()
         self.updateSelectionRectangle()
         self._updateParticleTrajectories()
         self._updateVacuum()
@@ -2836,6 +3193,13 @@ class WME(tk.Tk):
 
         self.view_menu['menu'].add_cascade(label = 'platinum type', menu = self.view_menu['sub']['PlatinumType'])
 
+        self.tools_menu = tk.Menu(self.menubar, tearoff = 0)
+        self.tools_vars = {
+            'multiObjectSelector': tk.BooleanVar(value = self.settings.get('tools.multiObjectSelector', False))
+        }
+        self.tools_vars['multiObjectSelector'].trace_add('write', lambda *args : self.updateTools('multiObjectSelector', self.tools_vars['multiObjectSelector'].get()))
+        self.tools_menu.add_checkbutton(label = 'multi-object selector', onvalue = True, offvalue = False, variable = self.tools_vars['multiObjectSelector'])
+
         self.view_menu['vars']['path'].trace_add('write', lambda *args : self.updateView('path', self.view_menu['vars']['path'].get()))
         self.view_menu['menu'].add_checkbutton(label = 'path', onvalue = True, offvalue = False, variable = self.view_menu['vars']['path'])
 
@@ -2853,11 +3217,22 @@ class WME(tk.Tk):
 
         self.menubar.add_cascade(label = 'File', menu = self.file_menu)
         self.menubar.add_cascade(label = 'View', menu = self.view_menu['menu'])
+        self.menubar.add_cascade(label = 'Tools', menu = self.tools_menu)
         self.menubar.add_cascade(label = 'Help', menu = self.help_menu)
 
     def updateView(self, view: str, state: bool = True):
         self.settings.set(['view', view], state)
         self.updateLevel()
+
+    def updateTools(self, tool: str, state: bool = True):
+        if self.level != None:
+            self.selectObject(None)
+        self.multiSelectedObjects = []
+        self._multiDragStart = None
+        self._multiDragPositions = {}
+        self.settings.set(['tools', tool], state)
+        if self.level != None:
+            self._updateMultiSelectionRectangles()
 
     def showAbout(self):
         about = popups.About(
@@ -2878,7 +3253,7 @@ class WME(tk.Tk):
         xml = filedialog.askopenfilename(
             defaultextension = '.xml',
             filetypes = (
-                ('WMW Level', '.xml'),
+                (str(self.settings.get('game.game')) + ' Level', '.xml'),
                 ('Any', '*.*')
             ),
             initialdir = wmwpy.utils.path.joinPath(
@@ -2909,7 +3284,7 @@ class WME(tk.Tk):
             has_level_structure = any(elem in content for elem in required_level_elements)
 
             if not has_level_structure:
-                messagebox.showerror('Invalid Level File', 'The XML file does not contain valid WMW level structure. Missing required elements like <Objects> or <Level>.')
+                messagebox.showerror('Invalid Level File', 'The XML file does not contain valid' + str(self.settings.get('game.game')) + ' level structure. Missing required elements like <Objects> or <Level>.')
                 return
 
         except Exception as e:
@@ -2931,7 +3306,7 @@ class WME(tk.Tk):
         xml = self.level.export(filename = filename, saveImage = True)
 
         if filename == None:
-            filename = wmwpy.utils.path.joinPath(self.game.gamepath, self.game.assets, self.game.baseassets, self.level.filename)
+            filename = wmwpy.utils.path.joinPath(self.game.gamepath, self.game.assets, self.level.filename) # Removed self.game.baseassets since gametemplate.py already defines baseassets
 
         imagePath = os.path.splitext(filename)[0] + '.png'
 
@@ -2959,7 +3334,7 @@ class WME(tk.Tk):
             initialfile = os.path.basename(self.level.filename),
             defaultextension = '.xml',
             filetypes = (
-                ('WMW Level', '.xml'),
+                (str(self.settings.get('game.game')) + ' Level', '.xml'),
                 ('Any', '*.*')
             ),
             initialdir = wmwpy.utils.path.joinPath(
