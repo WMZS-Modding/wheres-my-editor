@@ -1,3 +1,3 @@
 # for releases (wmwpy from pypi)
-wmwpy
+wmwpy@git+https://github.com/SuperHero2010/wmwpy
 -r requirements-build.txt
