@@ -196,7 +196,7 @@ class WME(tk.Tk):
 
         self.scale = 5
         self.settings = Settings(
-            filename = os.path.join(os.path.dirname(__file__), 'settings.json'),
+            filename = os.path.join(os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(__file__), 'settings.json'),
             default_settings = {
                 'version': 2,
                 'game': {

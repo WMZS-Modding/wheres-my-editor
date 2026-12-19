@@ -29,8 +29,30 @@ def _find_tcl_tk_dir(name : str, marker : str) -> str | None:
                     return match
     return None
 
+def _find_tcl_tk_dir_via_tkinter() -> tuple[str | None, str | None]:
+    try:
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        tcl_library = root.tk.eval('info library')
+        tk_library = root.tk.eval('set ::tk_library')
+        root.destroy()
+        if not os.path.isdir(tcl_library):
+            tcl_library = None
+        if not os.path.isdir(tk_library):
+            tk_library = None
+        return tcl_library, tk_library
+    except Exception as e:
+        print(f'tkinter Tcl/Tk discovery failed: {e}')
+        return None, None
+
 tcl_library = os.environ.get('TCL_LIBRARY') or _find_tcl_tk_dir('tcl', 'init.tcl')
 tk_library = os.environ.get('TK_LIBRARY') or _find_tcl_tk_dir('tk', 'tk.tcl')
+
+if not tcl_library or not tk_library:
+    tcl_library_tk, tk_library_tk = _find_tcl_tk_dir_via_tkinter()
+    tcl_library = tcl_library or tcl_library_tk
+    tk_library = tk_library or tk_library_tk
 
 if tcl_library:
     os.environ['TCL_LIBRARY'] = tcl_library
