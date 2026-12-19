@@ -75,7 +75,7 @@ pip install -r requirements.txt
 6. Add local clone of wmwpy
 
 ```sh
-pip install -e ../wmwpy
+pip install -e ./wmwpy
 ```
 
 The `-e` argument is used to tell pip that you want wmwpy to be editable, aka, if you edit wmwpy from your clone, it will be updated in wme.
@@ -100,7 +100,7 @@ pip install -r requirements-build.txt
 This will override your editable installation of wmwpy (in the venv, it will not replace your edits), so you'll have to reinstall wmwpy again.
 
 ```sh
-pip install -e ../wmwpy
+pip install -e ./wmwpy
 ```
 
 (Tip: you can also install `requirements/requirements-build.txt` to only install the build requirements)
