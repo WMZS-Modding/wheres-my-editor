@@ -1,3 +1,3 @@
 # for releases (wmwpy from pypi)
-wmwpy==1.0.0
+wmwpy
 -r requirements-build.txt

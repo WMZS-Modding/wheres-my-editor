@@ -6,11 +6,11 @@ Logo created by rubice!
 </p>
 Where's My Editor? is a level editor for the mobile game, Where's My Water? and all it's spinoffs.
 
-NOTE: If you came here to read a `.waltex` image, then go to [wmwpy](https://github.com/wmw-modding/wmwpy/blob/main/src/wmwpy/utils/waltex.py). `waltex.py` has moved there.
+NOTE: If you came here to read a `.waltex` image, then go to [wmwpy](https://github.com/SuperHero2010/wmwpy/blob/main/src/wmwpy/utils/waltex.py). `waltex.py` has moved there.
 
 # Get started
 To get started
-1. Get the latest release from the [releases tab](https://github.com/wmw-modding/wheres-my-editor/releases/latest). Extract the zip folder into it's own folder (to keep it's files organized).
+1. Get the latest release from the [releases tab](https://github.com/WMZS-Modding/wheres-my-editor/releases). Extract the zip folder into it's own folder (to keep it's files organized).
 2. Next, you need to get the game files. You can get them in many ways, but generally, you want to have the game extracted into a folder, and all the assets in the `assets` (or `Content`) folder.
 3. Open the Where's My Editor app (wme.exe)
 4. Select the game folder.
@@ -47,13 +47,13 @@ If you're going to be editing wme, you should also edit wmwpy, as wmwpy handles 
 2. Clone wme into `wheres-my-editor`
 
 ```sh
-git clone https://github.com/wmw-modding/wheres-my-editor.git
+git clone https://github.com/WMZS-Modding/wheres-my-editor.git
 ```
 
 3. Clone wmwpy into `wmwpy`
 
 ```sh
-git clone https://github.com/wmw-modding/wmwpy.git
+git clone https://github.com/SuperHero2010/wmwpy.git
 ```
 
 4. Create wme virtual environment
@@ -130,8 +130,9 @@ The output is in `dis/wme.exe` (it won't be an exe if you're not on windows).
 - [ ] Image editor
 
 # Credits
-- Thanks to [rubice!](https://youtube.com/@rubice2022) for creating the logo. I am not skilled enough to make something that looks that good.
+- Thanks to [rubice!](https://www.youtube.com/channel/UCsY-c5mJYWnK6PhrkHqPwig) for creating the logo. I am not skilled enough to make something that looks that good.
 - Thanks to [campbellsonic](https://github.com/campbellsonic) for the script to load `waltex` images. I could not have done it without them.
+- Original author: [ego-lay_atman-bay](https://github.com/ego-lay-atman-bay) has abandoned [wheres-my-editor](https://github.com/wmw-modding/wheres-my-editor) so I will continue his repository.
 
 # Special thanks
-- Thanks to AwesomeDragon970#8068 for helping debug the program on MacOS. They are very awesome!
+- Thanks to AwesomeDragon970#8068 for helping debug the program on MacOS. They are very awesome

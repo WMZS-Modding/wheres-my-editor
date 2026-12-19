@@ -5,7 +5,6 @@ on:
   release:
     types: [published]
 
-
 permissions:
   contents: write
 
@@ -24,17 +23,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v6
-    
+
     - name: Set up Python 3.14
       uses: actions/setup-python@v6
       with:
         python-version: 3.14
-    
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip &&
         pip install -r requirements/requirements-dist.txt
-    
+
     - name: pyinstaller build
       run: |
         python build.py
@@ -42,13 +41,13 @@ jobs:
     - name: Move files
       run: |
        mv ./dist ./wme-${{ matrix.platform }}
-    
+
     - name: Zip files (Windows)
       if: ${{ matrix.platform == 'Windows' }}
       shell: pwsh
       run: |
         7z a ./wme-${{ matrix.platform }}.zip ./wme-${{ matrix.platform }} 
-    
+
     - name: Zip files (not Windows)
       if: ${{ matrix.platform != 'Windows' }}
       run: |

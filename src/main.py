@@ -1,15 +1,20 @@
-__version__ = '2.5.0'
-__author__ = 'ego-lay-atman-bay'
+__version__ = '3.0.0'
+__author__ = 'SuperHero2010'
 __credits__ = [
     {
-        'name' : 'wmwpy',
+        'name' : 'wmwpy (old)',
         'url' : 'https://github.com/wmw-modding/wmwpy',
-        'description' : "Where's My Editor? uses wmwpy to read and modify Where's My Water? data, e.g. levels."
+        'description' : "Where's My Editor? uses wmwpy (old) to read and modify Where's My Water? data, e.g. levels."
+    },
+    {
+        'name' : 'wmwpy (new)',
+        'url' : 'https://github.com/SuperHero2010/wmwpy',
+        'description' : "My extended wmwpy version"
     },
     {
         'name': 'SuperHero2010',
         'url': 'https://github.com/SuperHero2010',
-        'description': 'Thanks to @SuperHero2010 for continuing development',
+        'description': 'New owner of Where\'s my Editor?',
     },
     {
         'name' : 'rubice!',
@@ -21,11 +26,16 @@ __credits__ = [
         'url' : 'https://github.com/campbellsonic',
         'description' : 'Thanks to @campbellsonic for helping to read waltex images.'
     },
+    {
+        'name': 'ego-lay_atman-bay',
+        'url': 'https://github.com/ego-lay-atman-bay',
+        'description': 'Original author of Where\'s my Editor?',
+    }
 ]
 __links__ = {
-    'discord' : 'https://discord.gg/eRVfbgwNku',
-    'releases' : 'https://github.com/wmw-modding/wheres-my-editor/releases/latest',
-    'bugs' : 'https://github.com/wmw-modding/wheres-my-editor/issues',
+    'discord' : 'https://discord.gg/3ypQSaNbqz',
+    'releases' : 'https://github.com/WMZS-Modding/wheres-my-editor/releases',
+    'bugs' : 'https://github.com/WMZS-Modding/wheres-my-editor/issues',
 }
 
 __min_wmwpy_version__ = "0.6.0-beta"

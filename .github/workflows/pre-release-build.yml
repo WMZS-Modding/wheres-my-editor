@@ -1,23 +1,30 @@
-name: Package Application - Windows
+name: Package Application
 
 on: 
   workflow_dispatch:
   push:
 
 jobs:
-  win-build:
-    name: build Windows
-
-    runs-on: windows-latest
-
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            platform: Ubuntu
+          - os: macos-latest
+            platform: MacOS
+          - os: windows-latest
+            platform: Windows
+    runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v6
-    
+
     - name: Set up Python 3.14
       uses: actions/setup-python@v6
       with:
         python-version: 3.14
-      
+
     - name: Git checkout
       uses: actions/checkout@v6
       with:
@@ -28,22 +35,22 @@ jobs:
         git --version
         git config user.name "GitHub Actions Bot"
         git config user.email "<>"
-    
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements/requirements-nightly.txt
-    
+
     - name: pyinstaller build
       run: |
         python build.py
 
     - name: Move files
-      shell: pwsh
-      run: ;
-        mv ./dist ./wme-Windows
+      run: |
+       mv ./dist ./wme-${{ matrix.platform }}
 
-    - uses: actions/upload-artifact@v7
+    - name: Upload artifact
+      uses: actions/upload-artifact@v7
       with:
-        name: "wme-windows-2.5.0 - ${{github.run_number}}"
-        path: ./wme-Windows
+          name: "wme-${{ matrix.platform }}-3.0.0 - ${{github.run_number}}"
+          path: wme-${{ matrix.platform }}
